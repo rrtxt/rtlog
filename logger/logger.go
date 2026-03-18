@@ -46,10 +46,15 @@ func NewLogger(service string, bufferSize int, sinks ...LogSink) *Logger {
 func (l *Logger) startWorker() {
 	for {
 		select {
-		case entry := <-l.ch:
+		case entry, ok := <-l.ch:
+			if !ok {
+				return
+			}
+
 			for _, sink := range l.sinks {
 				_ = sink.Write(entry)
 			}
+
 		case <-l.quit:
 			return
 		}
@@ -57,12 +62,24 @@ func (l *Logger) startWorker() {
 }
 
 func (l *Logger) dispatch(entry LogEntry) {
-	for {
-		select {
-		case l.ch <- entry:
-			// success
-		default:
+	select {
+	case l.ch <- entry:
+		// success
+	default:
+		// Sync write when channel full
+		for _, sink := range l.sinks {
+			_ = sink.Write(entry)
+		}
+	}
+}
 
+func (l *Logger) Close() {
+	close(l.quit)
+	close(l.ch)
+
+	for entry := range l.ch {
+		for _, sink := range l.sinks {
+			_ = sink.Write(entry)
 		}
 	}
 }
