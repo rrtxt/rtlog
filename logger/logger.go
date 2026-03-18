@@ -25,12 +25,45 @@ type LogSink interface {
 type Logger struct {
 	service string
 	sinks   []LogSink
+
+	ch   chan LogEntry
+	quit chan struct{}
 }
 
-func NewLogger(service string, sinks ...LogSink) *Logger {
-	return &Logger{
+func NewLogger(service string, bufferSize int, sinks ...LogSink) *Logger {
+	l := &Logger{
 		service: service,
 		sinks:   sinks,
+		ch:      make(chan LogEntry, bufferSize),
+		quit:    make(chan struct{}),
+	}
+
+	go l.startWorker()
+
+	return l
+}
+
+func (l *Logger) startWorker() {
+	for {
+		select {
+		case entry := <-l.ch:
+			for _, sink := range l.sinks {
+				_ = sink.Write(entry)
+			}
+		case <-l.quit:
+			return
+		}
+	}
+}
+
+func (l *Logger) dispatch(entry LogEntry) {
+	for {
+		select {
+		case l.ch <- entry:
+			// success
+		default:
+
+		}
 	}
 }
 
@@ -43,9 +76,7 @@ func (l *Logger) log(level string, message string, fields map[string]interface{}
 		Fields:    fields,
 	}
 
-	for _, sink := range l.sinks {
-		_ = sink.Write(entry)
-	}
+	l.dispatch(entry)
 }
 
 func (l *Logger) Info(msg string) {
