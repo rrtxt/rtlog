@@ -44,9 +44,7 @@ func (s *StepLogger) Log(step string, fields map[string]interface{}) {
 
 	s.lastStep = now
 
-	for _, sink := range s.logger.sinks {
-		_ = sink.Write(entry)
-	}
+	s.logger.dispatch(entry)
 }
 
 func (s *StepLogger) Done() {
@@ -64,9 +62,7 @@ func (s *StepLogger) Done() {
 		DurationMs: total,
 	}
 
-	for _, sink := range s.logger.sinks {
-		_ = sink.Write(entry)
-	}
+	s.logger.dispatch(entry)
 }
 
 func (s *StepLogger) Fail(err error) {
@@ -85,7 +81,5 @@ func (s *StepLogger) Fail(err error) {
 		DurationMs: total,
 	}
 
-	for _, sink := range s.logger.sinks {
-		_ = sink.Write(entry)
-	}
+	s.logger.dispatch(entry)
 }
