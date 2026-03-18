@@ -17,25 +17,20 @@ type LogEntry struct {
 	Error      string                 `json:"error,omitempty"`
 }
 
-// Later add log sink to log file, elasticsearch, or terminal
-type LogSink interface {
-	Write(entry LogEntry) error
-}
-
 type Logger struct {
 	service string
 	sinks   []LogSink
 
-	ch   chan LogEntry
-	quit chan struct{}
+	batchSize int
+	ch        chan LogEntry
 }
 
-func NewLogger(service string, bufferSize int, sinks ...LogSink) *Logger {
+func NewLogger(service string, bufferSize, batchSize int, sinks ...LogSink) *Logger {
 	l := &Logger{
-		service: service,
-		sinks:   sinks,
-		ch:      make(chan LogEntry, bufferSize),
-		quit:    make(chan struct{}),
+		service:   service,
+		sinks:     sinks,
+		ch:        make(chan LogEntry, bufferSize),
+		batchSize: batchSize,
 	}
 
 	go l.startWorker()
@@ -44,19 +39,32 @@ func NewLogger(service string, bufferSize int, sinks ...LogSink) *Logger {
 }
 
 func (l *Logger) startWorker() {
+	batch := make([]LogEntry, 0, l.batchSize)
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+
 	for {
 		select {
 		case entry, ok := <-l.ch:
 			if !ok {
+				if len(batch) > 0 {
+					l.flushBatch(batch)
+				}
 				return
 			}
 
-			for _, sink := range l.sinks {
-				_ = sink.Write(entry)
+			batch = append(batch, entry)
+
+			if len(batch) >= l.batchSize {
+				l.flushBatch(batch)
+				batch = batch[:0]
 			}
 
-		case <-l.quit:
-			return
+		case <-ticker.C:
+			if len(batch) > 0 {
+				l.flushBatch(batch)
+				batch = batch[:0]
+			}
 		}
 	}
 }
@@ -73,15 +81,14 @@ func (l *Logger) dispatch(entry LogEntry) {
 	}
 }
 
-func (l *Logger) Close() {
-	close(l.quit)
-	close(l.ch)
-
-	for entry := range l.ch {
-		for _, sink := range l.sinks {
-			_ = sink.Write(entry)
-		}
+func (l *Logger) flushBatch(batch []LogEntry) {
+	for _, sink := range l.sinks {
+		sink.WriteBatch(batch)
 	}
+}
+
+func (l *Logger) Close() {
+	close(l.ch)
 }
 
 func (l *Logger) log(level string, message string, fields map[string]interface{}) {

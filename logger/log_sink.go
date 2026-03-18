@@ -5,6 +5,12 @@ import (
 	"os"
 )
 
+// Later add log sink to log file, elasticsearch, or terminal
+type LogSink interface {
+	Write(entry LogEntry) error
+	WriteBatch(entries []LogEntry) error
+}
+
 type FileSink struct {
 	file *os.File
 }
@@ -26,4 +32,15 @@ func (f *FileSink) Write(entry LogEntry) error {
 
 	_, err = f.file.Write(append(data, '\n'))
 	return err
+}
+
+func (f *FileSink) WriteBatch(entries []LogEntry) error {
+	for _, entry := range entries {
+		err := f.Write(entry)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
