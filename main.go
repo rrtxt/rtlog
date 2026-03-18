@@ -2,10 +2,13 @@ package main
 
 import "rrtxt/rtlog/logger"
 
+const BufferSize = 1024
+
 func main() {
 	fileSink, _ := logger.NewFileSink("app.log")
 
-	logger := logger.NewLogger("order-service", fileSink)
+	logger := logger.NewLogger("order-service", BufferSize, fileSink)
+	defer logger.Close()
 
 	step := logger.NewStep("checkout").WithTrace("abc123")
 
