@@ -1,16 +1,20 @@
 package logger
 
 import (
+	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
+
+	"github.com/elastic/go-elasticsearch"
 )
 
-// Later add log sink to log file, elasticsearch, or terminal
 type LogSink interface {
 	Write(entry LogEntry) error
 	WriteBatch(entries []LogEntry) error
 }
 
+// FileSink : Write log to file
 type FileSink struct {
 	file *os.File
 }
@@ -40,6 +44,56 @@ func (f *FileSink) WriteBatch(entries []LogEntry) error {
 		if err != nil {
 			return err
 		}
+	}
+
+	return nil
+}
+
+// ElasticSink : Write log to elasticsearch instance
+type ElasticSink struct {
+	client    *elasticsearch.Client
+	indexName string
+}
+
+func (e *ElasticSink) Write(entry LogEntry) error {
+	return e.WriteBatch([]LogEntry{entry})
+}
+
+func (e *ElasticSink) WriteBatch(entries []LogEntry) error {
+	var buf bytes.Buffer
+
+	for _, entry := range entries {
+		meta := map[string]interface{}{
+			"index": map[string]interface{}{
+				"_index": e.indexName,
+			},
+		}
+
+		metadata, err := json.Marshal(meta)
+		if err != nil {
+			return err
+		}
+
+		data, err := json.Marshal(entry)
+		if err != nil {
+			return err
+		}
+
+		buf.Write(metadata)
+		buf.WriteByte('\n')
+		buf.Write(data)
+		buf.WriteByte('\n')
+	}
+
+	res, err := e.client.Bulk(&buf)
+	if err != nil {
+		return err
+	}
+
+	defer res.Body.Close()
+
+	if res.IsError() {
+		return fmt.Errorf("bulk insert failed")
 	}
 
 	return nil
