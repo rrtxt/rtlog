@@ -1,21 +1,50 @@
 package main
 
-import "rrtxt/rtlog/logger"
+import (
+	"log"
+
+	"rrtxt/rtlog/logger"
+
+	"github.com/elastic/go-elasticsearch"
+)
 
 const (
-	BufferSize = 1024
-	BatchSize  = 100
+	BufferSize   = 1024
+	BatchSize    = 100
+	ElasticIndex = "rtlog"
+
+	// Must match ELASTIC_PASSWORD in docker-compose (elastic user).
+	elasticUser     = "elastic"
+	elasticPassword = "changeme"
 )
 
 func main() {
-	fileSink, _ := logger.NewFileSink("app.log")
+	fileSink, err := logger.NewFileSink("app.log")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	cfg := elasticsearch.Config{
+		Addresses: []string{"http://localhost:9200"},
+		Username:  elasticUser,
+		Password:  elasticPassword,
+	}
+	esClient, err := elasticsearch.NewClient(cfg)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	elasticSink, err := logger.NewElasticSink(esClient, ElasticIndex)
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	logger := logger.NewLogger("order-service", BufferSize, BatchSize, fileSink)
-	defer logger.Close()
+	// defer logger.Close()
 
 	step := logger.NewStep("checkout").WithTrace("abc123")
 
-	step.Log("validate_cart", nil)
+	step.Log("validate_cart_now", nil)
 	step.Log("calculate_total", map[string]interface{}{
 		"items": 3,
 	})

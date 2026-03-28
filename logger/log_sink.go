@@ -55,6 +55,36 @@ type ElasticSink struct {
 	indexName string
 }
 
+func NewElasticSink(client *elasticsearch.Client, indexName string) (*ElasticSink, error) {
+	elasticSink := ElasticSink{
+		client:    client,
+		indexName: indexName,
+	}
+
+	err := elasticSink.ensureIndex()
+	if err != nil {
+		return nil, err
+	}
+
+	return &elasticSink, err
+}
+
+func (e *ElasticSink) ensureIndex() error {
+	res, err := e.client.Indices.Exists([]string{e.indexName})
+	if err != nil {
+		return err
+	}
+
+	defer res.Body.Close()
+
+	if res.StatusCode == 404 {
+		_, err = e.client.Indices.Create(e.indexName)
+		return err
+	}
+
+	return nil
+}
+
 func (e *ElasticSink) Write(entry LogEntry) error {
 	return e.WriteBatch([]LogEntry{entry})
 }
