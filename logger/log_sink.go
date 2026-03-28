@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/elastic/go-elasticsearch"
+	"github.com/elastic/go-elasticsearch/v9"
 )
 
 type LogSink interface {

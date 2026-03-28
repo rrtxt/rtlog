@@ -5,7 +5,7 @@ import (
 
 	"rrtxt/rtlog/logger"
 
-	"github.com/elastic/go-elasticsearch"
+	"github.com/elastic/go-elasticsearch/v9"
 )
 
 const (
@@ -29,6 +29,7 @@ func main() {
 		Username:  elasticUser,
 		Password:  elasticPassword,
 	}
+
 	esClient, err := elasticsearch.NewClient(cfg)
 	if err != nil {
 		log.Fatal(err)
@@ -39,8 +40,8 @@ func main() {
 		log.Fatal(err)
 	}
 
-	logger := logger.NewLogger("order-service", BufferSize, BatchSize, fileSink)
-	// defer logger.Close()
+	logger := logger.NewLogger("order-service", BufferSize, BatchSize, fileSink, elasticSink)
+	defer logger.Close()
 
 	step := logger.NewStep("checkout").WithTrace("abc123")
 
