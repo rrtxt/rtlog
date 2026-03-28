@@ -1,6 +1,7 @@
 package logger
 
 import (
+	"sync"
 	"time"
 )
 
@@ -23,6 +24,9 @@ type Logger struct {
 
 	batchSize int
 	ch        chan LogEntry
+
+	wg        sync.WaitGroup
+	closeOnce sync.Once
 }
 
 func NewLogger(service string, bufferSize, batchSize int, sinks ...LogSink) *Logger {
@@ -33,12 +37,15 @@ func NewLogger(service string, bufferSize, batchSize int, sinks ...LogSink) *Log
 		batchSize: batchSize,
 	}
 
+	l.wg.Add(1)
 	go l.startWorker()
 
 	return l
 }
 
 func (l *Logger) startWorker() {
+	defer l.wg.Done()
+
 	batch := make([]LogEntry, 0, l.batchSize)
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
@@ -88,7 +95,10 @@ func (l *Logger) flushBatch(batch []LogEntry) {
 }
 
 func (l *Logger) Close() {
-	close(l.ch)
+	l.closeOnce.Do(func() {
+		close(l.ch)
+		l.wg.Wait()
+	})
 }
 
 func (l *Logger) log(level string, message string, fields map[string]interface{}) {
